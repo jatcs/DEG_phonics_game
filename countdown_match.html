@@ -1,0 +1,691 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Phoneme Matching Game</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            max-width: 800px;
+            margin: 0 auto;
+            padding: 20px;
+            background: white;
+            color: black;
+        }
+        .screen {
+            display: none;
+        }
+        .screen.active {
+            display: block;
+        }
+        button {
+            background: black;
+            color: white;
+            border: 2px solid black;
+            padding: 10px 20px;
+            margin: 5px;
+            cursor: pointer;
+            font-size: 16px;
+        }
+        button:hover {
+            background: white;
+            color: black;
+        }
+        input, select, textarea {
+            border: 2px solid black;
+            padding: 8px;
+            margin: 5px 0;
+            font-size: 14px;
+        }
+        .word-entry {
+            margin: 10px 0;
+            padding: 10px;
+            border: 1px solid black;
+        }
+        .game-word {
+            font-size: 48px;
+            text-align: center;
+            margin: 50px 0;
+            font-weight: bold;
+        }
+        .top-word {
+            font-size: 32px;
+            text-align: center;
+            margin: 20px 0;
+            padding: 20px;
+            border: 2px solid black;
+        }
+        .instructions {
+            text-align: center;
+            margin: 20px 0;
+            font-size: 18px;
+        }
+        .score-display {
+            text-align: center;
+            font-size: 24px;
+            margin: 20px 0;
+        }
+        .timer {
+            text-align: center;
+            font-size: 32px;
+            margin: 20px 0;
+            font-weight: bold;
+        }
+        label {
+            display: block;
+            margin: 10px 0 5px 0;
+            font-weight: bold;
+        }
+        .word-list {
+            max-height: 300px;
+            overflow-y: auto;
+            border: 2px solid black;
+            padding: 10px;
+            margin: 10px 0;
+        }
+        .progress-container {
+            width: 100%;
+            height: 30px;
+            border: 2px solid black;
+            margin: 20px 0;
+            background: white;
+        }
+        .progress-bar {
+            height: 100%;
+            background: black;
+            transition: width 0.1s linear;
+        }
+    </style>
+</head>
+<body>
+
+<!-- Main Menu Screen -->
+<div id="menuScreen" class="screen active">
+    <h1>Phoneme Matching Game</h1>
+    <button onclick="showNewGameSetup()">New Game</button>
+    <button onclick="loadGame()">Load Saved Game</button>
+</div>
+
+<!-- New Game Setup Screen -->
+<div id="setupScreen" class="screen">
+    <h1>Game Setup</h1>
+    
+    <label>Play Mode:</label>
+    <select id="playMode">
+        <option value="timer">Timer Mode</option>
+        <option value="infinite">Infinite Mode</option>
+    </select>
+    
+    <div id="timerOptions">
+        <label>Time Limit:</label>
+        <select id="timeLimit">
+            <option value="60">60 seconds</option>
+            <option value="120">2 minutes</option>
+        </select>
+    </div>
+    
+    <label>Target Phonemes (optional, comma separated):</label>
+    <input type="text" id="targetPhonemes" placeholder="e.g., /i/, /igh/">
+    
+    <label>Enter Words (one per line):</label>
+    <textarea id="wordInput" rows="10" cols="50" placeholder="bill&#10;quick&#10;drive&#10;hide"></textarea>
+    
+    <button onclick="processWords()">Process Words</button>
+    
+    <div id="wordListContainer" style="display: none;">
+        <h3>Review and Edit Word Phonemes:</h3>
+        <div id="wordList" class="word-list"></div>
+        <button onclick="startGame()">Start Game</button>
+    </div>
+    
+    <button onclick="showMenu()">Back to Menu</button>
+</div>
+
+<!-- Game Screen -->
+<div id="gameScreen" class="screen">
+    <div class="timer" id="timer"></div>
+    <div class="score-display">Score: <span id="score">0</span></div>
+    
+    <div class="progress-container">
+        <div class="progress-bar" id="progressBar"></div>
+    </div>
+    
+    <div class="top-word">
+        <div>Reference Word:</div>
+        <div id="referenceWord"></div>
+    </div>
+    
+    <div class="game-word" id="targetWord"></div>
+    
+    <div class="instructions">
+        Press LEFT arrow for MATCH | Press RIGHT arrow for NO MATCH
+    </div>
+</div>
+
+<!-- Results Screen -->
+<div id="resultsScreen" class="screen">
+    <h1>Game Over!</h1>
+    <div class="score-display">
+        Final Score: <span id="finalScore">0</span>
+    </div>
+    <div style="text-align: center; margin: 20px;">
+        <div id="resultMessage"></div>
+    </div>
+    
+    <div id="incorrectFeedback" style="display: none; margin: 30px 0; padding: 20px; border: 2px solid black;">
+        <h2>What Happened?</h2>
+        <div id="feedbackContent" style="margin: 20px 0; font-size: 18px;"></div>
+        <button onclick="readIncorrectWords()">Read Both Words Aloud</button>
+        
+        <div style="margin-top: 30px;">
+            <h3>Here's a Correct Match Example:</h3>
+            <div id="correctExample" style="font-size: 20px; margin: 20px 0;"></div>
+            <button onclick="readCorrectExample()">Read Example Aloud</button>
+        </div>
+    </div>
+    
+    <button onclick="showMenu()">Back to Menu</button>
+    <button onclick="showNewGameSetup()">New Game</button>
+</div>
+
+<script>
+// Game state
+let gameState = {
+    words: [],
+    targetPhonemes: [],
+    playMode: 'timer',
+    timeLimit: 60,
+    score: 0,
+    currentPair: null,
+    startTime: null,
+    pairStartTime: null,
+    gameInterval: null,
+    progressInterval: null,
+    usedPairs: [],
+    lastIncorrectPair: null,
+    correctExample: null
+};
+
+// Phoneme detection patterns
+function detectPhoneme(word) {
+    word = word.toLowerCase();
+    
+    // Check for ir pattern
+    if (word.includes('ir')) {
+        return '/ir/';
+    }
+    
+    // Check for i-consonant-e pattern (iCe)
+    const iCePattern = /i[^aeiou]e$/;
+    if (iCePattern.test(word)) {
+        return '/igh/';
+    }
+    
+    // Check for short i
+    if (word.includes('i')) {
+        return '/i/';
+    }
+    
+    return 'unknown';
+}
+
+function showMenu() {
+    document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+    document.getElementById('menuScreen').classList.add('active');
+}
+
+function showNewGameSetup() {
+    document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+    document.getElementById('setupScreen').classList.add('active');
+    document.getElementById('wordListContainer').style.display = 'none';
+}
+
+function processWords() {
+    const input = document.getElementById('wordInput').value;
+    const words = input.split('\n').filter(w => w.trim() !== '');
+    
+    if (words.length < 2) {
+        alert('Please enter at least 2 words');
+        return;
+    }
+    
+    gameState.words = words.map(word => {
+        const trimmed = word.trim();
+        return {
+            word: trimmed,
+            phoneme: detectPhoneme(trimmed)
+        };
+    });
+    
+    displayWordList();
+    document.getElementById('wordListContainer').style.display = 'block';
+}
+
+function displayWordList() {
+    const container = document.getElementById('wordList');
+    container.innerHTML = '';
+    
+    gameState.words.forEach((wordObj, index) => {
+        const div = document.createElement('div');
+        div.className = 'word-entry';
+        div.innerHTML = `
+            <strong>${wordObj.word}</strong> - 
+            Phoneme: <input type="text" id="phoneme-${index}" value="${wordObj.phoneme}" style="width: 100px;">
+        `;
+        container.appendChild(div);
+    });
+}
+
+function startGame() {
+    // Update phonemes from user input
+    gameState.words.forEach((wordObj, index) => {
+        const input = document.getElementById(`phoneme-${index}`);
+        if (input) {
+            wordObj.phoneme = input.value;
+        }
+    });
+    
+    // Get target phonemes
+    const targetInput = document.getElementById('targetPhonemes').value;
+    if (targetInput.trim()) {
+        gameState.targetPhonemes = targetInput.split(',').map(p => p.trim());
+    } else {
+        gameState.targetPhonemes = [];
+    }
+    
+    // Get play mode and time limit
+    gameState.playMode = document.getElementById('playMode').value;
+    gameState.timeLimit = parseInt(document.getElementById('timeLimit').value);
+    gameState.score = 0;
+    gameState.usedPairs = [];
+    gameState.startTime = Date.now();
+    
+    // Save game setup
+    saveGameSetup();
+    
+    // Save game state
+    saveGame();
+    
+    // Show game screen
+    document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+    document.getElementById('gameScreen').classList.add('active');
+    
+    // Update score display
+    document.getElementById('score').textContent = '0';
+    
+    // Start timer if in timer mode
+    if (gameState.playMode === 'timer') {
+        startTimer();
+    } else {
+        document.getElementById('timer').style.display = 'none';
+    }
+    
+    // Show first pair
+    nextPair();
+}
+
+function startTimer() {
+    updateTimerDisplay();
+    gameState.gameInterval = setInterval(() => {
+        const elapsed = (Date.now() - gameState.startTime) / 1000;
+        const remaining = gameState.timeLimit - elapsed;
+        
+        if (remaining <= 0) {
+            endGame('Time\'s up!');
+        } else {
+            updateTimerDisplay();
+        }
+    }, 100);
+}
+
+function updateTimerDisplay() {
+    const elapsed = (Date.now() - gameState.startTime) / 1000;
+    const remaining = Math.max(0, gameState.timeLimit - elapsed);
+    document.getElementById('timer').textContent = `Time: ${remaining.toFixed(1)}s`;
+}
+
+function nextPair() {
+    // Check if we have valid words
+    const validWords = gameState.words.filter(w => {
+        if (gameState.targetPhonemes.length === 0) return true;
+        return gameState.targetPhonemes.includes(w.phoneme);
+    });
+    
+    if (validWords.length < 2) {
+        alert('Not enough valid words for the selected phonemes');
+        endGame('Not enough words');
+        return;
+    }
+    
+    // Pick two random words
+    const word1 = validWords[Math.floor(Math.random() * validWords.length)];
+    let word2 = validWords[Math.floor(Math.random() * validWords.length)];
+    
+    // Make sure they're different words
+    while (word2.word === word1.word && validWords.length > 1) {
+        word2 = validWords[Math.floor(Math.random() * validWords.length)];
+    }
+    
+    gameState.currentPair = {
+        reference: word1,
+        target: word2,
+        isMatch: word1.phoneme === word2.phoneme
+    };
+    
+    gameState.pairStartTime = Date.now();
+    
+    // Display words
+    document.getElementById('referenceWord').textContent = word1.word;
+    document.getElementById('targetWord').textContent = word2.word;
+    
+    // Speak reference word
+    speakWord(word1.word);
+    
+    // Start progress bar countdown
+    startProgressBar();
+}
+
+function speakWord(word) {
+    if ('speechSynthesis' in window) {
+        const utterance = new SpeechSynthesisUtterance(word);
+        utterance.rate = 0.8;
+        speechSynthesis.speak(utterance);
+    }
+}
+
+function startProgressBar() {
+    // Clear any existing interval
+    if (gameState.progressInterval) {
+        clearInterval(gameState.progressInterval);
+    }
+    
+    const progressBar = document.getElementById('progressBar');
+    const totalTime = 5000; // 5 seconds in milliseconds
+    const startTime = Date.now();
+    
+    // Reset progress bar to full
+    progressBar.style.width = '100%';
+    
+    gameState.progressInterval = setInterval(() => {
+        const elapsed = Date.now() - startTime;
+        const remaining = totalTime - elapsed;
+        const percentage = (remaining / totalTime) * 100;
+        
+        if (remaining <= 0) {
+            clearInterval(gameState.progressInterval);
+            progressBar.style.width = '0%';
+            endGame('Time ran out!');
+        } else {
+            progressBar.style.width = percentage + '%';
+        }
+    }, 50);
+}
+
+function handleAnswer(userSaysMatch) {
+    // Clear progress bar interval
+    if (gameState.progressInterval) {
+        clearInterval(gameState.progressInterval);
+        gameState.progressInterval = null;
+    }
+    
+    const responseTime = (Date.now() - gameState.pairStartTime) / 1000;
+    const isCorrect = userSaysMatch === gameState.currentPair.isMatch;
+    
+    if (!isCorrect) {
+        // Save the incorrect pair for feedback
+        gameState.lastIncorrectPair = {
+            reference: gameState.currentPair.reference,
+            target: gameState.currentPair.target,
+            userSaysMatch: userSaysMatch,
+            actualMatch: gameState.currentPair.isMatch
+        };
+        
+        // Find a correct example
+        findCorrectExample();
+        
+        endGame('Incorrect answer!');
+        return;
+    }
+    
+    // Calculate points based on speed
+    let points = 0;
+    if (responseTime < 1) {
+        points = 10;
+    } else if (responseTime < 3) {
+        points = 6;
+    } else if (responseTime < 5) {
+        points = 1;
+    }
+    
+    gameState.score += points;
+    document.getElementById('score').textContent = gameState.score;
+    
+    // Save game state
+    saveGame();
+    
+    // Next pair
+    nextPair();
+}
+
+function findCorrectExample() {
+    // Get all words grouped by phoneme
+    const phonemeGroups = {};
+    gameState.words.forEach(wordObj => {
+        if (!phonemeGroups[wordObj.phoneme]) {
+            phonemeGroups[wordObj.phoneme] = [];
+        }
+        phonemeGroups[wordObj.phoneme].push(wordObj);
+    });
+    
+    // Find a phoneme group with at least 2 words
+    for (const phoneme in phonemeGroups) {
+        if (phonemeGroups[phoneme].length >= 2) {
+            const words = phonemeGroups[phoneme];
+            gameState.correctExample = {
+                word1: words[0],
+                word2: words[1],
+                phoneme: phoneme
+            };
+            return;
+        }
+    }
+    
+    // If no match found, just use any two words with same phoneme
+    gameState.correctExample = null;
+}
+
+function endGame(message) {
+    if (gameState.gameInterval) {
+        clearInterval(gameState.gameInterval);
+        gameState.gameInterval = null;
+    }
+    
+    if (gameState.progressInterval) {
+        clearInterval(gameState.progressInterval);
+        gameState.progressInterval = null;
+    }
+    
+    document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+    document.getElementById('resultsScreen').classList.add('active');
+    document.getElementById('finalScore').textContent = gameState.score;
+    document.getElementById('resultMessage').textContent = message;
+    
+    // Show feedback if it was an incorrect answer
+    if (gameState.lastIncorrectPair) {
+        displayIncorrectFeedback();
+    } else {
+        document.getElementById('incorrectFeedback').style.display = 'none';
+    }
+    
+    // Clear saved game and setup
+    localStorage.removeItem('phonemeGameSave');
+    localStorage.removeItem('phonemeGameSetup');
+}
+
+function displayIncorrectFeedback() {
+    const feedbackDiv = document.getElementById('incorrectFeedback');
+    const feedbackContent = document.getElementById('feedbackContent');
+    const correctExample = document.getElementById('correctExample');
+    
+    const pair = gameState.lastIncorrectPair;
+    
+    // Build feedback message
+    let feedbackText = `<strong>Reference word:</strong> ${pair.reference.word} (${pair.reference.phoneme})<br>`;
+    feedbackText += `<strong>Target word:</strong> ${pair.target.word} (${pair.target.phoneme})<br><br>`;
+    
+    if (pair.userSaysMatch && !pair.actualMatch) {
+        feedbackText += `You said they MATCH, but they don't.<br>`;
+        feedbackText += `"${pair.reference.word}" has the ${pair.reference.phoneme} sound, `;
+        feedbackText += `while "${pair.target.word}" has the ${pair.target.phoneme} sound.`;
+    } else if (!pair.userSaysMatch && pair.actualMatch) {
+        feedbackText += `You said they DON'T MATCH, but they do!<br>`;
+        feedbackText += `Both "${pair.reference.word}" and "${pair.target.word}" have the ${pair.reference.phoneme} sound.`;
+    }
+    
+    feedbackContent.innerHTML = feedbackText;
+    
+    // Show correct example
+    if (gameState.correctExample) {
+        const ex = gameState.correctExample;
+        correctExample.innerHTML = `
+            <strong>${ex.word1.word}</strong> and <strong>${ex.word2.word}</strong> are a MATCH<br>
+            (Both have the ${ex.phoneme} sound)
+        `;
+    } else {
+        correctExample.innerHTML = 'No matching example available with current word list.';
+    }
+    
+    feedbackDiv.style.display = 'block';
+}
+
+function readIncorrectWords() {
+    if (gameState.lastIncorrectPair) {
+        const pair = gameState.lastIncorrectPair;
+        speakWord(pair.reference.word);
+        setTimeout(() => {
+            speakWord(pair.target.word);
+        }, 1000);
+    }
+}
+
+function readCorrectExample() {
+    if (gameState.correctExample) {
+        const ex = gameState.correctExample;
+        speakWord(ex.word1.word);
+        setTimeout(() => {
+            speakWord(ex.word2.word);
+        }, 1000);
+    }
+}
+
+function saveGameSetup() {
+    // Save the initial game setup (words, phonemes, mode, etc.)
+    const setupData = {
+        words: gameState.words,
+        targetPhonemes: gameState.targetPhonemes,
+        playMode: gameState.playMode,
+        timeLimit: gameState.timeLimit
+    };
+    localStorage.setItem('phonemeGameSetup', JSON.stringify(setupData));
+}
+
+function saveGame() {
+    const saveData = {
+        words: gameState.words,
+        targetPhonemes: gameState.targetPhonemes,
+        playMode: gameState.playMode,
+        timeLimit: gameState.timeLimit,
+        score: gameState.score,
+        startTime: gameState.startTime
+    };
+    localStorage.setItem('phonemeGameSave', JSON.stringify(saveData));
+}
+
+function loadGame() {
+    const saveData = localStorage.getItem('phonemeGameSave');
+    const setupData = localStorage.getItem('phonemeGameSetup');
+    
+    if (!saveData && !setupData) {
+        alert('No saved game found');
+        return;
+    }
+    
+    // If there's an active game save, ask if they want to continue or restart
+    if (saveData) {
+        const continueGame = confirm('Continue your in-progress game? Click Cancel to restart with the same configuration.');
+        
+        if (continueGame) {
+            // Continue the active game
+            const data = JSON.parse(saveData);
+            gameState.words = data.words;
+            gameState.targetPhonemes = data.targetPhonemes;
+            gameState.playMode = data.playMode;
+            gameState.timeLimit = data.timeLimit;
+            gameState.score = data.score;
+            gameState.startTime = data.startTime;
+            gameState.usedPairs = [];
+            
+            // Show game screen
+            document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+            document.getElementById('gameScreen').classList.add('active');
+            
+            document.getElementById('score').textContent = gameState.score;
+            
+            if (gameState.playMode === 'timer') {
+                startTimer();
+            } else {
+                document.getElementById('timer').style.display = 'none';
+            }
+            
+            nextPair();
+            return;
+        }
+    }
+    
+    // Load the setup to restart or if there's only setup saved
+    if (setupData) {
+        const setup = JSON.parse(setupData);
+        
+        // Populate the setup screen with saved configuration
+        document.getElementById('playMode').value = setup.playMode;
+        document.getElementById('timeLimit').value = setup.timeLimit;
+        document.getElementById('targetPhonemes').value = setup.targetPhonemes.join(', ');
+        
+        // Populate word input
+        const wordText = setup.words.map(w => w.word).join('\n');
+        document.getElementById('wordInput').value = wordText;
+        
+        // Process and show words
+        gameState.words = setup.words;
+        displayWordList();
+        document.getElementById('wordListContainer').style.display = 'block';
+        
+        // Show setup screen
+        document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+        document.getElementById('setupScreen').classList.add('active');
+    } else {
+        alert('No saved configuration found');
+    }
+}
+
+// Keyboard controls
+document.addEventListener('keydown', (e) => {
+    if (document.getElementById('gameScreen').classList.contains('active')) {
+        if (e.key === 'ArrowLeft') {
+            handleAnswer(true); // Match
+        } else if (e.key === 'ArrowRight') {
+            handleAnswer(false); // No match
+        }
+    }
+});
+
+// Handle play mode change
+document.getElementById('playMode').addEventListener('change', (e) => {
+    document.getElementById('timerOptions').style.display = 
+        e.target.value === 'timer' ? 'block' : 'none';
+});
+</script>
+
+</body>
+</html>

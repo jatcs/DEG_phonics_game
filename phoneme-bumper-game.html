@@ -1,0 +1,679 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Phoneme Bumpers - Roblox Edition</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Arial Black', sans-serif;
+            background: linear-gradient(135deg, #1e3a8a 0%, #7c3aed 100%);
+            overflow: hidden;
+            user-select: none;
+        }
+
+        #gameCanvas {
+            display: block;
+            background: linear-gradient(180deg, #0f172a 0%, #1e1b4b 100%);
+            cursor: none;
+        }
+
+        #cursor {
+            position: absolute;
+            width: 60px;
+            height: 60px;
+            border: 4px solid #fbbf24;
+            border-radius: 50%;
+            pointer-events: none;
+            transform: translate(-50%, -50%);
+            transition: all 0.05s;
+            z-index: 50;
+            background: radial-gradient(circle, rgba(251,191,36,0.3), transparent);
+        }
+
+        #cursor.punch {
+            width: 80px;
+            height: 80px;
+            background: radial-gradient(circle, rgba(251,191,36,0.6), transparent);
+            border-color: #f59e0b;
+        }
+
+        #ui {
+            position: absolute;
+            top: 0;
+            left: 0;
+            right: 0;
+            padding: 30px;
+            color: white;
+            text-align: center;
+            pointer-events: none;
+            z-index: 10;
+        }
+
+        #targetWord {
+            font-size: 72px;
+            font-weight: bold;
+            background: linear-gradient(135deg, #fbbf24, #f59e0b);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            background-clip: text;
+            padding: 20px;
+            text-shadow: 2px 2px 4px rgba(0,0,0,0.5);
+            letter-spacing: 12px;
+            filter: drop-shadow(0 0 20px rgba(251,191,36,0.5));
+        }
+
+        #instruction {
+            font-size: 24px;
+            background: rgba(0,0,0,0.7);
+            padding: 15px 30px;
+            border-radius: 15px;
+            display: inline-block;
+            margin-top: 10px;
+            border: 2px solid #4ade80;
+        }
+
+        #score {
+            position: absolute;
+            top: 30px;
+            right: 30px;
+            font-size: 36px;
+            background: rgba(0,0,0,0.8);
+            padding: 20px 35px;
+            border-radius: 15px;
+            border: 3px solid #8b5cf6;
+            box-shadow: 0 0 20px rgba(139,92,246,0.5);
+        }
+
+        #level {
+            position: absolute;
+            top: 30px;
+            left: 30px;
+            font-size: 28px;
+            background: rgba(0,0,0,0.8);
+            padding: 15px 30px;
+            border-radius: 15px;
+            border: 3px solid #10b981;
+            color: white;
+        }
+
+        #feedback {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            font-size: 96px;
+            font-weight: bold;
+            opacity: 0;
+            transition: opacity 0.3s;
+            pointer-events: none;
+            text-shadow: 4px 4px 8px rgba(0,0,0,0.9);
+            z-index: 100;
+        }
+
+        #feedback.show {
+            opacity: 1;
+        }
+
+        /* #feedback.correct {
+            color: #4ade80;
+            animation: bounce 0.5s;
+        }
+
+        #feedback.incorrect {
+            color: #f87171;
+            animation: shake 0.5s; 
+        } */
+
+        @keyframes bounce {
+            0%, 100% { transform: translate(-50%, -50%) scale(1); }
+            50% { transform: translate(-50%, -50%) scale(1.2); }
+        }
+
+        @keyframes shake {
+            0%, 100% { transform: translate(-50%, -50%) rotate(0deg); }
+            25% { transform: translate(-50%, -50%) rotate(-5deg); }
+            75% { transform: translate(-50%, -50%) rotate(5deg); }
+        }
+
+        #startScreen {
+            position: absolute;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            background: linear-gradient(135deg, rgba(0,0,0,0.95), rgba(30,27,75,0.95));
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            color: white;
+            z-index: 200;
+        }
+
+        #startScreen h1 {
+            font-size: 84px;
+            margin-bottom: 30px;
+            background: linear-gradient(135deg, #fbbf24, #f59e0b, #ef4444);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            background-clip: text;
+            filter: drop-shadow(0 0 30px rgba(251,191,36,0.8));
+        }
+
+        #startScreen .subtitle {
+            font-size: 32px;
+            margin-bottom: 40px;
+            color: #a78bfa;
+        }
+
+        #startScreen p {
+            font-size: 22px;
+            margin-bottom: 20px;
+            max-width: 700px;
+            text-align: center;
+            line-height: 1.8;
+        }
+
+        .phoneme-info {
+            display: flex;
+            gap: 30px;
+            margin: 30px 0;
+            justify-content: center;
+        }
+
+        .phoneme-card {
+            background: rgba(255,255,255,0.1);
+            padding: 20px 30px;
+            border-radius: 15px;
+            border: 3px solid;
+            min-width: 200px;
+        }
+
+        .phoneme-card.yellow { border-color: #fbbf24; }
+        .phoneme-card.purple { border-color: #a78bfa; }
+        .phoneme-card.green { border-color: #4ade80; }
+
+        .phoneme-card h3 {
+            font-size: 36px;
+            margin-bottom: 10px;
+        }
+
+        .phoneme-card p {
+            font-size: 16px;
+            margin: 5px 0;
+        }
+
+        #startBtn {
+            font-size: 36px;
+            padding: 25px 70px;
+            background: linear-gradient(135deg, #10b981, #059669);
+            border: none;
+            border-radius: 20px;
+            color: white;
+            cursor: pointer;
+            font-weight: bold;
+            transition: all 0.3s;
+            pointer-events: all;
+            margin-top: 40px;
+            box-shadow: 0 10px 30px rgba(16,185,129,0.5);
+        }
+
+        #startBtn:hover {
+            background: linear-gradient(135deg, #059669, #047857);
+            transform: scale(1.1);
+            box-shadow: 0 15px 40px rgba(16,185,129,0.7);
+        }
+
+        #completionScreen {
+            position: absolute;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            background: linear-gradient(135deg, rgba(16,185,129,0.95), rgba(5,150,105,0.95));
+            display: none;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            color: white;
+            z-index: 200;
+        }
+
+        #completionScreen.show {
+            display: flex;
+        }
+
+        #completionScreen h1 {
+            font-size: 96px;
+            margin-bottom: 30px;
+            animation: bounce 1s infinite;
+        }
+
+        #nextBtn {
+            font-size: 32px;
+            padding: 20px 60px;
+            background: #fbbf24;
+            border: none;
+            border-radius: 15px;
+            color: #1e3a8a;
+            cursor: pointer;
+            font-weight: bold;
+            transition: all 0.3s;
+            pointer-events: all;
+            margin-top: 30px;
+        }
+
+        #nextBtn:hover {
+            background: #f59e0b;
+            transform: scale(1.1);
+        }
+    </style>
+</head>
+<body>
+    <div id="startScreen">
+        <h1>🎮 PHONEME BUMPERS</h1>
+        <div class="subtitle">Roblox Edition</div>
+        <p>
+            Bump the Roblox characters to hear their sounds!<br>
+            Each character makes a different phoneme sound.
+        </p>
+        
+        <div class="phoneme-info">
+            <div class="phoneme-card yellow">
+                <h3>/i/</h3>
+                <p><strong>Short I</strong></p>
+                <p>bill, trick</p>
+            </div>
+            <div class="phoneme-card purple">
+                <h3>/igh/</h3>
+                <p><strong>Long I (iCe)</strong></p>
+                <p>drive, hide</p>
+            </div>
+            <div class="phoneme-card green">
+                <h3>/ir/</h3>
+                <p><strong>IR sound</strong></p>
+                <p>first, birth</p>
+            </div>
+        </div>
+
+        <p style="font-size: 20px; color: #fbbf24;">
+            <strong>How to Play:</strong><br>
+            1. Look at the target word<br>
+            2. Click/bump characters to hear their sounds<br>
+            3. Find which character(s) make sounds in the word<br>
+            4. Bump the correct character when you find the match!
+        </p>
+        
+        <button id="startBtn">START GAME</button>
+    </div>
+
+    <div id="completionScreen">
+        <h1>🎉 Correct!</h1>
+    
+        <button id="nextBtn">NEXT WORD</button>
+    </div>
+
+    
+
+    <div id="cursor"></div>
+    <canvas id="gameCanvas"></canvas>
+    
+    <div id="ui">
+        <div id="targetWord"></div>
+        <div id="instruction">Click the characters to hear their sounds!</div>
+    </div>
+    
+    <div id="level">Level: <span id="levelValue">1</span></div>
+    <div id="score">Score: <span id="scoreValue">0</span></div>
+    <div id="feedback"></div>
+
+    <script>
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        const cursor = document.getElementById('cursor');
+        const startScreen = document.getElementById('startScreen');
+        const completionScreen = document.getElementById('completionScreen');
+        const startBtn = document.getElementById('startBtn');
+        const nextBtn = document.getElementById('nextBtn');
+        const feedbackEl = document.getElementById('feedback');
+
+        let gameState = {
+            score: 0,
+            level: 1,
+            currentWord: null,
+            currentPhonemes: [],
+            foundPhonemes: [],
+            characters: [],
+            mouseX: 0,
+            mouseY: 0,
+            isPunching: false
+        };
+
+        // Audio setup
+        const audioFiles = {
+            'i': 'https://static1.squarespace.com/static/56a3a52dcbced637feaca73c/t/56ad7601ab2810a4774f36e9/1454208513345/short_i.mp3/original/short_i.mp3',      // short /i/
+            'igh': 'https://static1.squarespace.com/static/56a3a52dcbced637feaca73c/t/56ad6e2e1a52032fce0bacfa/1454206510715/long_i.mp3/original/long_i.mp3', // long /igh/ (iCe pattern)
+            'ir': 'https://static1.squarespace.com/static/56a3a52dcbced637feaca73c/t/56ad7d9140261d6ca1fc6c19/1454210449869/r_sound.mp3/original/r_sound.mp3'  // /ir/
+        };
+
+        const audioObjects = {};
+        for (let key in audioFiles) {
+            audioObjects[key] = new Audio(audioFiles[key]);
+        }
+
+        // Word bank organized by phoneme pattern
+        const wordBank = [
+            // Short /i/ words
+            { word: 'BILL', phonemes: ['i'], pattern: 'Short I' },
+            { word: 'QUICK', phonemes: ['i'], pattern: 'Short I' },
+            { word: 'THINK', phonemes: ['i'], pattern: 'Short I' },
+            { word: 'TRICK', phonemes: ['i'], pattern: 'Short I' },
+            { word: 'SKILL', phonemes: ['i'], pattern: 'Short I' },
+            { word: 'FLIP', phonemes: ['i'], pattern: 'Short I' },
+            
+            // Long /igh/ words (iCe pattern)
+            { word: 'DRIVE', phonemes: ['igh'], pattern: 'Long I (iCe)' },
+            { word: 'HIDE', phonemes: ['igh'], pattern: 'Long I (iCe)' },
+            { word: 'SIDE', phonemes: ['igh'], pattern: 'Long I (iCe)' },
+            { word: 'THRIVE', phonemes: ['igh'], pattern: 'Long I (iCe)' },
+            { word: 'PRIDE', phonemes: ['igh'], pattern: 'Long I (iCe)' },
+            { word: 'SLIDE', phonemes: ['igh'], pattern: 'Long I (iCe)' },
+            
+            // /ir/ words
+            { word: 'BIRTH', phonemes: ['ir'], pattern: 'IR sound' },
+            { word: 'FIRST', phonemes: ['ir'], pattern: 'IR sound' },
+            { word: 'SKIRT', phonemes: ['ir'], pattern: 'IR sound' },
+            { word: 'THIRST', phonemes: ['ir'], pattern: 'IR sound' },
+            { word: 'THIRD', phonemes: ['ir'], pattern: 'IR sound' },
+            { word: 'SHIRT', phonemes: ['ir'], pattern: 'IR sound' },
+            
+            // Challenge words with multiple patterns
+            { word: 'SPIDER', phonemes: ['igh'], pattern: 'Long I (iCe)' },
+            { word: 'REFILL', phonemes: ['i'], pattern: 'Short I' },
+            { word: 'SKIRMISH', phonemes: ['ir', 'i'], pattern: 'Mixed' },
+            { word: 'ADVICE', phonemes: ['igh'], pattern: 'Long I (iCe)' }
+        ];
+
+        let usedWords = [];
+
+        // Character class
+        class RobloxCharacter {
+            constructor(x, y, phoneme, color) {
+                this.x = x;
+                this.y = y;
+                this.phoneme = phoneme;
+                this.color = color;
+                this.size = 80;
+                this.headSize = 60;
+                this.bodyHeight = 100;
+                this.legHeight = 80;
+                this.armLength = 70;
+                this.wobble = Math.random() * Math.PI * 2;
+                this.wobbleSpeed = 0.02 + Math.random() * 0.02;
+                this.hitAnimation = 0;
+                this.baseY = y;
+            }
+
+            update() {
+                this.wobble += this.wobbleSpeed;
+                this.y = this.baseY + Math.sin(this.wobble) * 5;
+                
+                if (this.hitAnimation > 0) {
+                    this.hitAnimation -= 0.05;
+                }
+            }
+
+            draw(ctx) {
+                ctx.save();
+                
+                const shake = this.hitAnimation > 0 ? Math.sin(this.hitAnimation * 20) * 5 : 0;
+                ctx.translate(this.x + shake, this.y);
+
+                // Scale effect when hit
+                const scale = 1 + this.hitAnimation * 0.3;
+                ctx.scale(scale, scale);
+
+                // Shadow
+                ctx.fillStyle = 'rgba(0,0,0,0.3)';
+                ctx.fillRect(-40, this.bodyHeight + this.legHeight + 10, 80, 10);
+
+                // Legs
+                ctx.fillStyle = this.color;
+                ctx.fillRect(-25, this.bodyHeight, 20, this.legHeight);
+                ctx.fillRect(5, this.bodyHeight, 20, this.legHeight);
+
+                // Body
+                ctx.fillStyle = this.color;
+                ctx.fillRect(-30, 0, 60, this.bodyHeight);
+
+                // Arms
+                ctx.fillRect(-30 - this.armLength/2, 20, this.armLength, 15);
+                ctx.fillRect(30 - this.armLength/2, 20, this.armLength, 15);
+
+                // Head
+                ctx.fillStyle = this.color;
+                const headY = -this.headSize - 10;
+                ctx.fillRect(-this.headSize/2, headY, this.headSize, this.headSize);
+
+                // Face
+                ctx.fillStyle = 'white';
+                // Eyes
+                ctx.fillRect(-20, headY + 15, 12, 12);
+                ctx.fillRect(8, headY + 15, 12, 12);
+                
+                ctx.fillStyle = 'black';
+                ctx.fillRect(-16, headY + 19, 6, 6);
+                ctx.fillRect(12, headY + 19, 6, 6);
+
+                // Smile
+                ctx.strokeStyle = 'black';
+                ctx.lineWidth = 3;
+                ctx.beginPath();
+                ctx.arc(0, headY + 35, 15, 0.2, Math.PI - 0.2);
+                ctx.stroke();
+
+                // Phoneme label above head
+                ctx.fillStyle = 'white';
+                ctx.font = 'bold 24px Arial';
+                ctx.textAlign = 'center';
+                ctx.fillStyle = this.color;
+                ctx.fillRect(-50, headY - 45, 100, 35);
+                ctx.fillStyle = 'white';
+                ctx.fillText('/' + this.phoneme + '/', 0, headY - 20);
+
+                // Glow when hit
+                if (this.hitAnimation > 0) {
+                    ctx.strokeStyle = 'rgba(255,255,255,' + this.hitAnimation + ')';
+                    ctx.lineWidth = 10;
+                    ctx.strokeRect(-40, headY - 10, 80, this.headSize + this.bodyHeight + 20);
+                }
+
+                ctx.restore();
+            }
+
+            isClicked(mx, my) {
+                const totalHeight = this.headSize + this.bodyHeight + this.legHeight;
+                return mx > this.x - 50 && 
+                       mx < this.x + 50 && 
+                       my > this.y - this.headSize - 50 && 
+                       my < this.y + totalHeight;
+            }
+
+            playSound() {
+                this.hitAnimation = 1;
+                const audio = audioObjects[this.phoneme];
+                audio.currentTime = 0;
+                audio.play();
+            }
+        }
+
+        // Set canvas size
+        function resizeCanvas() {
+            canvas.width = window.innerWidth;
+            canvas.height = window.innerHeight;
+            setupCharacters();
+        }
+        resizeCanvas();
+        window.addEventListener('resize', resizeCanvas);
+
+        // Setup characters
+        function setupCharacters() {
+            const spacing = canvas.width / 4;
+            const yPos = canvas.height - 250;
+            
+            gameState.characters = [
+                new RobloxCharacter(spacing, yPos, 'i', '#fbbf24'),      // Yellow for short i
+                new RobloxCharacter(spacing * 2, yPos, 'igh', '#a78bfa'), // Purple for long i
+                new RobloxCharacter(spacing * 3, yPos, 'ir', '#4ade80')   // Green for ir
+            ];
+        }
+
+        // Get next word
+        function getNextWord() {
+            let availableWords = wordBank.filter(w => !usedWords.includes(w.word));
+            
+            if (availableWords.length === 0) {
+                usedWords = [];
+                availableWords = wordBank;
+                gameState.level++;
+                document.getElementById('levelValue').textContent = gameState.level;
+            }
+
+            const wordData = availableWords[Math.floor(Math.random() * availableWords.length)];
+            usedWords.push(wordData.word);
+            
+            gameState.currentWord = wordData.word;
+            gameState.currentPhonemes = wordData.phonemes;
+            gameState.foundPhonemes = [];
+            
+            document.getElementById('targetWord').textContent = wordData.word;
+        }
+
+        // Show feedback
+        function showFeedback(isCorrect, message) {
+            feedbackEl.textContent = message;
+            feedbackEl.className = isCorrect ? 'show correct' : 'show incorrect';
+            setTimeout(() => {
+                feedbackEl.className = '';
+            }, 1000);
+        }
+
+        // Check if word is complete
+        function checkWordComplete() {
+            const allFound = gameState.currentPhonemes.every(p => 
+                gameState.foundPhonemes.includes(p)
+            );
+            
+            if (allFound) {
+                gameState.score += 100 * gameState.currentPhonemes.length;
+                document.getElementById('scoreValue').textContent = gameState.score;
+                
+                setTimeout(() => {
+                    completionScreen.classList.add('show');
+                }, 500);
+            }
+        }
+
+        // Mouse tracking
+        document.addEventListener('mousemove', (e) => {
+            gameState.mouseX = e.clientX;
+            gameState.mouseY = e.clientY;
+            cursor.style.left = e.clientX + 'px';
+            cursor.style.top = e.clientY + 'px';
+        });
+
+        // Click handling
+        canvas.addEventListener('click', (e) => {
+            if (startScreen.style.display !== 'none') return;
+            if (completionScreen.classList.contains('show')) return;
+
+            const rect = canvas.getBoundingClientRect();
+            const mx = e.clientX - rect.left;
+            const my = e.clientY - rect.top;
+
+            // Punch animation
+            cursor.classList.add('punch');
+            gameState.isPunching = true;
+            setTimeout(() => {
+                cursor.classList.remove('punch');
+                gameState.isPunching = false;
+            }, 200);
+
+            // Check character hits
+            gameState.characters.forEach(char => {
+                if (char.isClicked(mx, my)) {
+                    char.playSound();
+                    
+                    // Check if this phoneme is in the current word
+                    if (gameState.currentPhonemes.includes(char.phoneme)) {
+                        if (!gameState.foundPhonemes.includes(char.phoneme)) {
+                            gameState.foundPhonemes.push(char.phoneme);
+                            showFeedback(true, '✓ CORRECT!');
+                            gameState.score += 50;
+                            document.getElementById('scoreValue').textContent = gameState.score;
+                            checkWordComplete();
+                        } else {
+                            showFeedback(true, 'Already found!');
+                        }
+                    } else {
+                        showFeedback(false, 'Not in this word');
+                    }
+                }
+            });
+        });
+
+        // Start game
+        startBtn.addEventListener('click', () => {
+            startScreen.style.display = 'none';
+            getNextWord();
+            gameLoop();
+        });
+
+        // Next word
+        nextBtn.addEventListener('click', () => {
+            completionScreen.classList.remove('show');
+            getNextWord();
+        });
+
+        // Game loop
+        function gameLoop() {
+            // Clear canvas
+            ctx.fillStyle = '#0f172a';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+            // Draw gradient ground
+            const gradient = ctx.createLinearGradient(0, canvas.height - 300, 0, canvas.height);
+            gradient.addColorStop(0, 'rgba(15,23,42,0)');
+            gradient.addColorStop(1, 'rgba(30,27,75,0.5)');
+            ctx.fillStyle = gradient;
+            ctx.fillRect(0, canvas.height - 300, canvas.width, 300);
+
+            // Update and draw characters
+            gameState.characters.forEach(char => {
+                char.update();
+                char.draw(ctx);
+            });
+
+            // Draw found phonemes indicator
+            if (gameState.foundPhonemes.length > 0) {
+                ctx.fillStyle = 'rgba(74, 222, 128, 0.2)';
+                ctx.fillRect(20, canvas.height - 80, 200, 60);
+                ctx.fillStyle = '#4ade80';
+                ctx.font = 'bold 20px Arial';
+                ctx.fillText('Found: ' + gameState.foundPhonemes.map(p => '/' + p + '/').join(', '), 30, canvas.height - 45);
+            }
+
+            requestAnimationFrame(gameLoop);
+        }
+
+        setupCharacters();
+    </script>
+</body>
+</html>
